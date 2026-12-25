@@ -1,0 +1,76 @@
+name: Build MIX 2S ColorOS 17 Kernel
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: 'Config stage: A (conservative) or AB (with diagnostics)'
+        required: true
+        default: 'A'
+        type: choice
+        options: ['A', 'AB']
+      clang:
+        description: 'AOSP clang branch'
+        required: true
+        default: 'master-kernel-build-2022'
+        type: choice
+        options:
+          - 'master-kernel-build-2022'   # clang 14, safe for 4.19
+          - 'master'                     # clang 21, matches polaris_defconfig
+      ksu:
+        description: '2nd-stage kernel: integrate YukiSU manual-hook root'
+        required: true
+        default: 'none'
+        type: choice
+        options: ['none', 'yukisu']
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout build scripts
+        uses: actions/checkout@v4
+        with:
+          path: build_scripts
+
+      - name: Fetch 4.19.325 kernel source
+        run: |
+          git clone --depth 1 https://github.com/QiuChenly/kernel_xiaomi_sdm845.git kernel_build
+          cp build_scripts/build_kernel.sh build_scripts/polaris_custom.config kernel_build/
+
+      - name: Install build deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev \
+            device-tree-compiler lz4 cpio python3 build-essential curl
+
+      - name: Fetch AOSP Clang toolchain
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          git clone --depth 1 --filter=blob:none --sparse \
+            https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 clang
+          cd clang
+          git sparse-checkout set "${{ inputs.clang }}"
+          echo "CLANG_DIR=$GITHUB_WORKSPACE/clang/${{ inputs.clang }}" >> $GITHUB_ENV
+
+      - name: Build kernel
+        working-directory: ${{ github.workspace }}/kernel_build
+        env:
+          STAGE: ${{ inputs.stage }}
+          KSU: ${{ inputs.ksu == 'yukisu' && '1' || '0' }}
+          KERNEL_SRC: ${{ github.workspace }}/kernel_build
+          KERNEL_OUT: ${{ github.workspace }}/kernel_build/out
+          CLANG_BIN: ${{ env.CLANG_DIR }}/bin/clang
+        run: |
+          export PATH="$CLANG_DIR/bin:$PATH"
+          bash build_kernel.sh
+
+      - name: Upload Image.gz
+        uses: actions/upload-artifact@v4
+        with:
+          name: polaris-kernel-${{ inputs.stage }}${{ inputs.ksu == 'yukisu' && '-yukisu' || '' }}
+          path: |
+            kernel_build/out/arch/arm64/boot/Image.gz
+            kernel_build/out/.config
+            kernel_build/build.log
+          if-no-files-found: error
