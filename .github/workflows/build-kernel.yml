@@ -58,7 +58,7 @@ jobs:
           fi
           cd clang
           # Pick the oldest clang-r* available (best compatibility for 4.19)
-          VER=$(git ls-tree --name-only HEAD | grep -E '^clang-r[0-9]+$' | sort -V | head -1)
+          VER=$(git ls-tree --name-only HEAD | grep -E '^clang-r[0-9]+[a-z]?$' | sort -V | head -1)
           if [ -z "$VER" ]; then
             echo "::error::No clang-r* directory in toolchain repo"
             git ls-tree --name-only HEAD | head -40
