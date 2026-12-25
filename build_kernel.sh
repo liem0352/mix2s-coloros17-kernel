@@ -32,8 +32,10 @@ if [ "${KSU:-0}" = "1" ]; then
     curl -LSs "https://raw.githubusercontent.com/Anatdx/YukiSU/main/kernel/setup.sh" | bash -s v1.2.0
 fi
 
-# 1. Base defconfig: Xiaomi MIX 2S production optimized config from this source
-make ARCH=arm64 O="$OUT" vendor/xiaomi/polaris_defconfig
+# 1. Base config: EXACT running kernel config from the device (/proc/config.gz)
+#    This preserves ColorOS 17 vendor ABI, drivers, cmdline and vermagic.
+cp "$ROOT/baseline.config" "$OUT/.config"
+make ARCH=arm64 O="$OUT" olddefconfig
 
 # 2. Merge custom delta (Stage A / A+B / KSU)
 python3 - "$ROOT/polaris_custom.config" "$OUT/.config" "$STAGE" "${KSU:-0}" <<'PY'

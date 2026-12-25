@@ -12,11 +12,12 @@ on:
       clang:
         description: 'AOSP clang branch'
         required: true
-        default: 'master-kernel-build-2022'
+        default: 'master-kernel-build-2021'
         type: choice
         options:
-          - 'master-kernel-build-2022'   # clang 14, safe for 4.19
-          - 'master'                     # clang 21, matches polaris_defconfig
+          - 'master-kernel-build-2021'   # clang 12.0.5, matches running kernel
+          - 'master-kernel-build-2022'   # clang 14
+          - 'master'                     # latest clang
       ksu:
         description: '2nd-stage kernel: integrate YukiSU manual-hook root'
         required: true
@@ -36,7 +37,7 @@ jobs:
       - name: Fetch 4.19.325 kernel source
         run: |
           git clone --depth 1 https://github.com/QiuChenly/kernel_xiaomi_sdm845.git kernel_build
-          cp build_scripts/build_kernel.sh build_scripts/polaris_custom.config kernel_build/
+          cp build_scripts/build_kernel.sh build_scripts/polaris_custom.config build_scripts/baseline.config kernel_build/
 
       - name: Install build deps
         run: |
