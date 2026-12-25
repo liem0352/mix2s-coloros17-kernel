@@ -47,32 +47,32 @@ jobs:
       - name: Fetch AOSP Clang toolchain
         run: |
           cd "$GITHUB_WORKSPACE"
-          git clone --depth 1 --filter=blob:none --sparse \
-            https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 clang
-          cd clang
-          PREFIX="${{ inputs.clang }}"
-          VER=$(git ls-tree --name-only HEAD "$PREFIX/" | grep -E '^clang-r' | sort -V | tail -1)
-          if [ -n "$VER" ]; then
-            git sparse-checkout set "$PREFIX/$VER"
-            CLANG_DIR="$GITHUB_WORKSPACE/clang/$PREFIX/$VER"
+          if [ "${{ inputs.clang }}" != "master" ]; then
+            git clone --depth 1 --filter=blob:none --sparse -b "${{ inputs.clang }}" \
+              https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 clang || \
+            git clone --depth 1 --filter=blob:none --sparse \
+              https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 clang
           else
-            git sparse-checkout set "$PREFIX"
-            CLANG_BIN=$(find "$GITHUB_WORKSPACE/clang/$PREFIX" -type f -path '*/bin/clang' | head -1)
-            CLANG_DIR=$(dirname "$(dirname "$CLANG_BIN")")
+            git clone --depth 1 --filter=blob:none --sparse \
+              https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 clang
           fi
-          if [ ! -x "$CLANG_DIR/bin/clang" ]; then
-            echo "::warning::No clang under $PREFIX, trying master"
-            VER=$(git ls-tree --name-only HEAD "master/" | grep -E '^clang-r' | sort -V | tail -1)
-            git sparse-checkout add "master/$VER"
-            CLANG_DIR="$GITHUB_WORKSPACE/clang/master/$VER"
-          fi
-          if [ ! -x "$CLANG_DIR/bin/clang" ]; then
-            echo "::error::AOSP clang binary not found"
+          cd clang
+          # Pick the oldest clang-r* available (best compatibility for 4.19)
+          VER=$(git ls-tree --name-only HEAD | grep -E '^clang-r[0-9]+$' | sort -V | head -1)
+          if [ -z "$VER" ]; then
+            echo "::error::No clang-r* directory in toolchain repo"
             git ls-tree --name-only HEAD | head -40
+            exit 1
+          fi
+          git sparse-checkout set "$VER"
+          CLANG_DIR="$GITHUB_WORKSPACE/clang/$VER"
+          if [ ! -x "$CLANG_DIR/bin/clang" ]; then
+            echo "::error::clang binary missing under $CLANG_DIR"
             exit 1
           fi
           echo "CLANG_DIR=$CLANG_DIR" >> $GITHUB_ENV
           echo "Found clang: $CLANG_DIR/bin/clang"
+          "$CLANG_DIR/bin/clang" --version | head -1
 
       - name: Build kernel
         working-directory: ${{ github.workspace }}/kernel_build
