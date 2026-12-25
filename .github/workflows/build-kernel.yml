@@ -50,8 +50,29 @@ jobs:
           git clone --depth 1 --filter=blob:none --sparse \
             https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 clang
           cd clang
-          git sparse-checkout set "${{ inputs.clang }}"
-          echo "CLANG_DIR=$GITHUB_WORKSPACE/clang/${{ inputs.clang }}" >> $GITHUB_ENV
+          PREFIX="${{ inputs.clang }}"
+          VER=$(git ls-tree --name-only HEAD "$PREFIX/" | grep -E '^clang-r' | sort -V | tail -1)
+          if [ -n "$VER" ]; then
+            git sparse-checkout set "$PREFIX/$VER"
+            CLANG_DIR="$GITHUB_WORKSPACE/clang/$PREFIX/$VER"
+          else
+            git sparse-checkout set "$PREFIX"
+            CLANG_BIN=$(find "$GITHUB_WORKSPACE/clang/$PREFIX" -type f -path '*/bin/clang' | head -1)
+            CLANG_DIR=$(dirname "$(dirname "$CLANG_BIN")")
+          fi
+          if [ ! -x "$CLANG_DIR/bin/clang" ]; then
+            echo "::warning::No clang under $PREFIX, trying master"
+            VER=$(git ls-tree --name-only HEAD "master/" | grep -E '^clang-r' | sort -V | tail -1)
+            git sparse-checkout add "master/$VER"
+            CLANG_DIR="$GITHUB_WORKSPACE/clang/master/$VER"
+          fi
+          if [ ! -x "$CLANG_DIR/bin/clang" ]; then
+            echo "::error::AOSP clang binary not found"
+            git ls-tree --name-only HEAD | head -40
+            exit 1
+          fi
+          echo "CLANG_DIR=$CLANG_DIR" >> $GITHUB_ENV
+          echo "Found clang: $CLANG_DIR/bin/clang"
 
       - name: Build kernel
         working-directory: ${{ github.workspace }}/kernel_build
