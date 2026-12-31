@@ -66,6 +66,37 @@ grep -q "config DRM_PANEL_NOVATEK_NT35596S" drivers/gpu/drm/panel/Kconfig
 grep -q "panel-novatek-nt35596s.o" drivers/gpu/drm/panel/Makefile
 echo "[k618] panel driver in place: $DRV"
 
+# --- 1b. QCOM fuel gauge driver (community sdm845-mainline; not in upstream 6.18) ---
+FG=drivers/power/supply/qcom_fg.c
+if [ ! -f "$FG" ]; then
+  cp "$K618/qcom_fg.c" "$FG"
+  python3 - "$K618" <<'PY'
+import sys, pathlib
+k = pathlib.Path(sys.argv[1])
+kc = pathlib.Path("drivers/power/supply/Kconfig")
+t = kc.read_text()
+if "config BATTERY_QCOM_FG" not in t:
+    stanza = (k / "kconfig-qcom_fg.stanza").read_text()
+    anchor = "config CHARGER_QCOM_SMB2"
+    if anchor in t:
+        t = t.replace(anchor, stanza + "\n" + anchor, 1)
+    else:
+        t += "\n" + stanza + "\n"
+    kc.write_text(t)
+mk = pathlib.Path("drivers/power/supply/Makefile")
+m = mk.read_text()
+if "qcom_fg.o" not in m:
+    if not m.endswith("\n"):
+        m += "\n"
+    m += "obj-$(CONFIG_BATTERY_QCOM_FG)\t+= qcom_fg.o\n"
+    mk.write_text(m)
+PY
+fi
+test -f "$FG"
+grep -q "config BATTERY_QCOM_FG" drivers/power/supply/Kconfig
+grep -q "qcom_fg.o" drivers/power/supply/Makefile
+echo "[k618] qcom_fg driver in place: $FG"
+
 # --- 2. configuration ---------------------------------------------------------
 mkdir -p "$OUT"
 make O="$OUT" defconfig
@@ -88,7 +119,7 @@ fi
 
 # --- 4. sanity checks ---------------------------------------------------------
 echo "[k618] key config:"
-grep -E '^CONFIG_(ARCH_QCOM|DRM_MSM|DRM_PANEL_NOVATEK_NT35596S|RMI4_CORE|RMI4_I2C|SECURITY_SELINUX|SELINUX|AUDIT|ANDROID_BINDER_IPC|ANDROID_BINDERFS|EROFS_FS_SECURITY|EROFS_FS|BATTERY_QCOM_FG|CHARGER_QCOM_SMB2|QCOM_SPMI_RRADC|DM_VERITY|IP_NF_IPTABLES|LRU_GEN|UCLAMP_TASK|PSI|ZRAM|TCP_CONG_BBR|F2FS_FS_COMPRESSION|ATH10K_SNOC)=' "$OUT/.config" || true
+grep -E '^CONFIG_(ARCH_QCOM|DRM_MSM|DRM_PANEL_NOVATEK_NT35596S|RMI4_CORE|RMI4_I2C|SECURITY_SELINUX|AUDIT|ANDROID_BINDER_IPC|ANDROID_BINDERFS|EROFS_FS|BATTERY_QCOM_FG|CHARGER_QCOM_SMB2|QCOM_SPMI_RRADC|DM_VERITY|IP_NF_IPTABLES|IP6_NF_IPTABLES|NETFILTER_XT_TARGET_CT|LRU_GEN|UCLAMP_TASK|PSI|ZRAM|ZRAM_BACKEND_LZ4|TCP_CONG_BBR|F2FS_FS_COMPRESSION|ATH10K_SNOC|QCOM_Q6V5_WCSS|SND_SOC_SDM845|SND_SOC_WCD934X|BT_QCA)=' "$OUT/.config" || true
 ls -l "$OUT/arch/arm64/boot/Image.gz" "$OUT/arch/arm64/boot/dts/qcom/sdm845-xiaomi-polaris.dtb"
 
 # --- 5. collect ---------------------------------------------------------------
