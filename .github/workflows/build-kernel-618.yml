@@ -11,6 +11,24 @@ on:
         options:
           - 'upstream-6.18.71'
           - 'community-6.18.2-r0'
+      universal:
+        description: 'Build boot-essential drivers as =y (AnyKernel / all-ROM use)'
+        required: true
+        default: 'yes'
+        type: choice
+        options: ['yes', 'no']
+      performance:
+        description: 'Merge performance.config (MGLRU/uclamp already in sdm845.config; adds PSI/zram/BBR/...)'
+        required: true
+        default: 'yes'
+        type: choice
+        options: ['yes', 'no']
+      modules:
+        description: 'Also build and upload modules (stripped tar.gz)'
+        required: true
+        default: 'no'
+        type: choice
+        options: ['no', 'yes']
 
 jobs:
   build:
@@ -49,19 +67,35 @@ jobs:
         env:
           OUT: ${{ github.workspace }}/out
           JOBS: 4
+          MODULES: ${{ inputs.modules == 'yes' && '1' || '0' }}
+          UNIVERSAL: ${{ inputs.universal }}
+          PERFORMANCE: ${{ inputs.performance }}
         run: |
           set -euo pipefail
+          FRAGS="polaris-618-extra.config"
+          [ "$UNIVERSAL" = "yes" ] && FRAGS="$FRAGS universal.config"
+          [ "$PERFORMANCE" = "yes" ] && FRAGS="$FRAGS performance.config"
+          export FRAGMENTS="$FRAGS"
           bash kernel618/build-618.sh 2>&1 | tee build-618.log
           echo "kernelrelease: $(cat dist/kernelrelease.txt)" >> "$GITHUB_STEP_SUMMARY"
           echo "commit: $COMMIT" >> "$GITHUB_STEP_SUMMARY"
+          echo "fragments: $FRAGMENTS" >> "$GITHUB_STEP_SUMMARY"
           cat dist/SHA256SUMS >> "$GITHUB_STEP_SUMMARY" || true
 
-      - name: Upload kernel artifacts
+      - name: Upload core artifacts
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: polaris-618-${{ inputs.source }}
+          name: polaris-618-${{ inputs.source }}${{ inputs.universal == 'yes' && '-universal' || '' }}${{ inputs.performance == 'yes' && '-perf' || '' }}
           path: repo/dist
+          if-no-files-found: error
+
+      - name: Upload modules
+        if: success() && inputs.modules == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: polaris-618-${{ inputs.source }}-modules
+          path: repo/dist-modules
           if-no-files-found: error
 
       - name: Upload build log
