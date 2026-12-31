@@ -1,0 +1,73 @@
+name: Build MIX 2S Linux 6.18 Kernel (polaris)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: 'Kernel source'
+        required: true
+        default: 'upstream-6.18.71'
+        type: choice
+        options:
+          - 'upstream-6.18.71'
+          - 'community-6.18.2-r0'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout build scripts
+        uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld llvm bc bison flex libssl-dev libelf-dev \
+            device-tree-compiler lz4 cpio python3 dwarves xz-utils
+          clang --version | head -1
+
+      - name: Fetch kernel source
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.source }}" = "upstream-6.18.71" ]; then
+            curl -fL --retry 3 -o linux.tar.xz \
+              https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.71.tar.xz
+            echo "d11c81147c62c5e79497a5b21c53e157cc76ffca768b677f52d8433664896536  linux.tar.xz" | sha256sum -c -
+            tar xf linux.tar.xz
+            mv linux-6.18.71 kernel-src
+          else
+            git clone --depth 1 -b sdm845-6.18.2-r0 https://gitlab.com/sdm845-mainline/linux.git kernel-src
+          fi
+          echo "KERNEL_SRC=$GITHUB_WORKSPACE/kernel-src" >> "$GITHUB_ENV"
+          echo "COMMIT=$(git -C kernel-src rev-parse HEAD 2>/dev/null || echo n/a)" >> "$GITHUB_ENV"
+
+      - name: Build kernel
+        working-directory: ${{ github.workspace }}/repo
+        env:
+          OUT: ${{ github.workspace }}/out
+          JOBS: 4
+        run: |
+          set -euo pipefail
+          bash kernel618/build-618.sh 2>&1 | tee build-618.log
+          echo "kernelrelease: $(cat dist/kernelrelease.txt)" >> "$GITHUB_STEP_SUMMARY"
+          echo "commit: $COMMIT" >> "$GITHUB_STEP_SUMMARY"
+          cat dist/SHA256SUMS >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload kernel artifacts
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: polaris-618-${{ inputs.source }}
+          path: repo/dist
+          if-no-files-found: error
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: polaris-618-${{ inputs.source }}-log
+          path: repo/build-618.log
+          if-no-files-found: ignore
