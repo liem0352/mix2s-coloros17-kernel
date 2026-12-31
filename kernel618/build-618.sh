@@ -110,6 +110,12 @@ scripts/kconfig/merge_config.sh -m -O "$OUT" "$OUT/.config" "$K618/sdm845.config
 make O="$OUT" olddefconfig
 make O="$OUT" kernelrelease | tee "$OUT/kernelrelease.txt"
 
+if [ "${CONFIG_ONLY:-0}" = "1" ]; then
+  echo "[k618] CONFIG_ONLY=1: stop after config (no build)"
+  grep -E '^(# )?CONFIG_(SND|SND_SOC|SOUNDWIRE|SND_SOC_SDM845|SND_SOC_WCD934X|BT|BT_HCIUART|BT_HCIUART_QCA|BT_HCIUART_SERDEV|SERIAL_DEV_BUS|BT_QCA|NETFILTER_XT_TARGET_CT|NETFILTER_ADVANCED|IP_NF_RAW|IP6_NF_RAW|ATH10K|ATH10K_SNOC|QCOM_Q6V5_WCSS|QCOM_Q6V5_PAS|QCOM_Q6V5_ADSP|RFKILL|CFG80211|MAC80211|IPV6|IP6_NF_IPTABLES|SND_SOC_QCOM|SND_SOC_QDSP6)=' "$OUT/.config" || true
+  exit 0
+fi
+
 # --- 3. build -----------------------------------------------------------------
 if [ "$MODULES" = "1" ]; then
   make O="$OUT" -j"$JOBS" Image.gz qcom/sdm845-xiaomi-polaris.dtb modules
